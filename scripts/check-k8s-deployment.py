@@ -8,7 +8,16 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = (ROOT / ".github/workflows/deploy.yml").read_text()
 RUNTIME = (ROOT / "deploy/k8s/production/runtime.yaml").read_text()
 
+book = "https://book.dev.xenzify.com"
+public_health = f"{book}/api/health"
 required_workflow = [
+    f"check_public_setting APP_URL {book}",
+    f"check_public_setting AGENT_OAUTH_ORIGIN {book}",
+    "check_public_setting IDENTITY_CLIENT_ID docmost-book",
+    "check_public_setting IDENTITY_ISSUER https://idc-sg.dev.xenzify.com",
+    f"check_public_setting IDENTITY_CALLBACK_URL {book}/api/identity/callback",
+    public_health,
+    '[ "$status" = 200 ]',
     "docker/build-push-action@v6",
     "push: true",
     "IMAGE_DIGEST: ${{ steps.image.outputs.digest }}",
@@ -53,7 +62,6 @@ for needle in forbidden:
     if needle in WORKFLOW:
         errors.append(f"deploy workflow reintroduced retired host path: {needle}")
 
-public_health = "https://book.superchat.help/api/health"
 source_annotation = '"docmost.dev/source-sha=${GITHUB_SHA}"'
 if public_health in WORKFLOW and source_annotation in WORKFLOW:
     if WORKFLOW.index(source_annotation) < WORKFLOW.index(public_health):

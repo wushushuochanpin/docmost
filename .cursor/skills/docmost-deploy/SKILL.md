@@ -1,12 +1,12 @@
 ---
 name: docmost-deploy
-description: Docmost 生产交付与故障恢复，覆盖不可变镜像、Kubernetes 滚动发布、运行身份核对和 Compose 旧环境回退。用于发布或排查 book.superchat.help；不要恢复服务器拉源码构建路径。
+description: Docmost 生产交付与故障恢复，覆盖不可变镜像、Kubernetes 滚动发布、运行身份核对和 Compose 旧环境回退。用于发布或排查 book.dev.xenzify.com；不要恢复服务器拉源码构建路径。
 ---
 
 # Docmost 生产部署
 
 生产应用运行在 `xenzify-dev` 的 K3s `docmost` namespace。GitHub Actions 的
-`Deploy to book.superchat.help` 是唯一常规发布入口：ARC Runner 构建当前 `main`
+`Deploy to book.dev.xenzify.com` 是唯一常规发布入口：ARC Runner 构建当前 `main`
 提交的 amd64 镜像，推送 GHCR，以 digest 应用
 `deploy/k8s/production/runtime.yaml`，等待 rollout 并校验内部和公网健康状态。
 
@@ -27,7 +27,7 @@ description: Docmost 生产交付与故障恢复，覆盖不可变镜像、Kuber
 2. 运行受影响测试、`python3 scripts/check-ci-runner-policy.py`、
    `python3 scripts/check-k8s-deployment.py`、工作流 lint 和构建门禁。
 3. 通过分支、PR 和保护规则合并到 `main`；不要直接部署功能分支。
-4. 等待合并 SHA 对应的 `Deploy to book.superchat.help` 完成。
+4. 等待合并 SHA 对应的 `Deploy to book.dev.xenzify.com` 完成。
 5. 核对 Deployment 注解 `docmost.dev/source-sha`、运行 image digest、Pod Ready、
    `/api/health`、公网首页以及本次改动的真实用户路径。
 

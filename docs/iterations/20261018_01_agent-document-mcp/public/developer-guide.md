@@ -2,7 +2,7 @@
 file: docs/iterations/20261018_01_agent-document-mcp/public/developer-guide.md
 description: 预登记 OAuth 客户端、文档工具调用及错误恢复说明。
 created_at: 2026-10-19 14:18:03 Asia/Shanghai
-updated_at: 2026-10-21 10:45:18 Asia/Shanghai
+updated_at: 2026-12-13 12:50:39 Asia/Shanghai
 timezone: Asia/Shanghai
 source_of_truth: 已确认 PRD/SDD、当前 OAuth/MCP 代码和本地验收结果
 applies_to: [server, implementation]
@@ -13,7 +13,7 @@ disclaimer: 文档可能更新，仅供参考；当前代码、产品与原始�
 
 ## 1. 申请接入
 
-本实例使用自研服务 `https://book.superchat.help/mcp`。下文 HOST 替换为 `book.superchat.help`。
+本实例使用自研服务 `https://book.dev.xenzify.com/mcp`。下文 HOST 替换为 `book.dev.xenzify.com`。
 「设置 → AI 设置 → MCP」分别展示总开关与服务状态；总开关开启不代表 OAuth 或写入服务已启用。
 API 密钥仅保留读取能力。读写接入还需实例启用 OAuth/文档命令服务、工作区允许 Agent 写入，以及用户实际授权。
 

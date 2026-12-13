@@ -2,16 +2,20 @@
 file: docs/iterations/20261026_01_identity-center/release/live-onboarding.md
 description: Docmost 真实认证中心登记、运行配置与跳转修复记录。
 created_at: 2026-10-26 23:31:00 Asia/Shanghai
-updated_at: 2026-10-26 23:31:00 Asia/Shanghai
+updated_at: 2026-12-13 12:50:39 Asia/Shanghai
 timezone: Asia/Shanghai
 source_of_truth: 用户接入授权、实际认证中心登记、Kubernetes Secret 和真实 HTTP 验证
 applies_to: [identity-center, production]
 disclaimer: 以实际发布版本、运行配置和验收结果为准，不以本文替代真实用户扫码与绑定证据。
 ---
 
-# 真实接入配置
+# 现行入口
 
-用户在首次功能发布后明确要求继续实际接入。登记独立应用 `app-docmost`、client `docmost-book`，issuer 为当前统一中心 `https://idc-dev.superchat.help`，精确回调为 `https://book.superchat.help/api/identity/callback`，托管 surface 为 `web`，重启入口为 `/login`。仅认证，不配置中心角色或管理授权。
+2026-12-13 起仅使用 [Book](https://book.dev.xenzify.com/login) 和 `https://idc-sg.dev.xenzify.com`。账号绑定、精确回调及微信回调见[运行手册](../../../operations/kubernetes-deployment/README.md#book-identity)。下文保留 10 月接入时的实际配置，仅作历史记录。
+
+# 2026-10-26 接入配置
+
+用户在首次功能发布后明确要求继续实际接入。登记独立应用 `app-docmost`、client `docmost-book`，当时的 issuer 为 `https://idc-dev.superchat.help`，精确回调为 `https://book.superchat.help/api/identity/callback`，托管 surface 为 `web`，重启入口为 `/login`。仅认证，不配置中心角色或管理授权。
 
 应用 Secret 为 `docmost/docmost-env`；客户端秘密在中心侧的受限文件 `/opt/company-identity-center/pilot/conf/docmost-client-secret` 留存。独立会话加密密钥只存 Kubernetes Secret。凭据位置已登记到项目和用户级索引；任何密钥值均不进入代码或本文。灰度工作区为既有 `superchat`，用户、账号映射和空间权限未自动变更。
 
