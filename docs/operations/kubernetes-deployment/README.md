@@ -2,7 +2,7 @@
 file: docs/operations/kubernetes-deployment/README.md
 description: Docmost production Kubernetes architecture, delivery boundary, initial cutover, verification, and recovery runbook.
 created_at: 2026-10-20 08:46:35 Asia/Shanghai
-updated_at: 2026-10-21 18:30:19 Asia/Shanghai
+updated_at: 2026-12-13 12:50:39 Asia/Shanghai
 timezone: Asia/Shanghai
 source_of_truth: .github/workflows/deploy.yml, deploy/k8s/production, and the live xenzify-dev K3s cluster
 applies_to:
@@ -16,7 +16,7 @@ disclaimer: 本文可能更新，仅供参考；当前代码、实际运行状�
 
 ## Runtime boundary
 
-`book.superchat.help` 的应用进程运行在 `xenzify-dev` 单节点 K3s 的 `docmost`
+`book.dev.xenzify.com` 的应用进程运行在 `xenzify-dev` 单节点 K3s 的 `docmost`
 namespace。宿主 Nginx 代理固定 ClusterIP `10.43.30.30:3000`。PostgreSQL 和 Redis
 暂时保留在原 Compose 数据卷中，只通过节点私网 `10.3.0.16` 暴露给集群 Service；
 普通发布不重启这两个依赖，也不操作宿主 Docker。
@@ -24,6 +24,21 @@ namespace。宿主 Nginx 代理固定 ClusterIP `10.43.30.30:3000`。PostgreSQL 
 应用存储使用 Retain PV `docmost-storage`，宿主路径为 `/var/lib/docmost/storage`。
 应用 Secret 为集群内 `docmost-env`，不进入仓库。GitHub ARC Runner 使用独立的
 `arc-systems/docmost-deployer` ServiceAccount，仅获得 `docmost` namespace 发布权限。
+
+## Book identity
+
+Book 仅使用 [新登录入口](https://book.dev.xenzify.com/login)。发布前核对 `docmost-env` 的以下公开参数。首次从 `.env` 建立 Secret 及灾后恢复时也使用同一组地址，禁止恢复旧域或增加兼容跳转。
+
+| 配置 | 值 |
+| --- | --- |
+| `APP_URL` 和 `AGENT_OAUTH_ORIGIN` | `https://book.dev.xenzify.com` |
+| `IDENTITY_CLIENT_ID` | `docmost-book` |
+| `IDENTITY_ISSUER` | `https://idc-sg.dev.xenzify.com` |
+| `IDENTITY_CALLBACK_URL` | `https://book.dev.xenzify.com/api/identity/callback` |
+
+认证中心为 `app-docmost` 登记上表的业务回调和 `https://book.dev.xenzify.com/login` 重启入口。微信网站登录使用独立的 `https://idc.xenzify.com/callback`。更换 issuer 时按工作区、原 issuer 和主体标识核对既有账号绑定，保留原用户和空间权限，禁止按邮箱自动合并。
+
+在同一浏览器从 Book 登录页发起统一登录，核对 `POST /api/identity/bootstrap` 成功、`GET /api/identity/start` 跳转到上述 issuer，确认微信实际显示二维码。本人扫码后确认回到新域，刷新后仍能打开原有受限文档及附件。公网健康检查通过不能替代上述登录验收。
 
 ## Delivery path
 
@@ -102,7 +117,7 @@ scripts/cutover-docmost-k8s.sh
 
 - `DATABASE_URL`：上述受限账号，现有数据库地址和数据库名保持不变。
 - `AGENT_OAUTH_ENABLED=true`、`DOCUMENT_COMMAND_ENABLED=true`。
-- `AGENT_OAUTH_ORIGIN=https://book.superchat.help`。
+- `AGENT_OAUTH_ORIGIN=https://book.dev.xenzify.com`。
 - `AGENT_OAUTH_ADMIN_USER_IDS`：允许登记客户端的明确账号 ID。
 - `AGENT_OAUTH_RESPONSE_KEY`、`DOCUMENT_COMMAND_SIGNING_KEY`：分别生成的 32 字节 Base64 秘密；
   已配置时保留原值。仅保存在集群 Secret 和受限备份中。

@@ -1,4 +1,4 @@
-name: Deploy to book.superchat.help
+name: Deploy to book.dev.xenzify.com
 run-name: "${{ github.event_name == 'workflow_dispatch' && format('Manual release {0}', inputs.request_id) || format('Release {0}', github.sha) }}"
 
 # Build an immutable image on the repository's ARC runner, then roll that
@@ -112,7 +112,20 @@ jobs:
           set -euo pipefail
           kubectl -n docmost get service docmost-postgres >/dev/null
           kubectl -n docmost get service docmost-redis >/dev/null
-          kubectl -n docmost get secret docmost-env >/dev/null
+          # Check only the public settings. Never print the Secret or its values.
+          check_public_setting() {
+            local actual
+            actual=$(kubectl -n docmost get secret docmost-env -o "jsonpath={.data.$1}" | base64 --decode)
+            if [ "$actual" != "$2" ]; then
+              echo "Missing or unexpected docmost-env setting: $1" >&2
+              exit 1
+            fi
+          }
+          check_public_setting APP_URL https://book.dev.xenzify.com
+          check_public_setting AGENT_OAUTH_ORIGIN https://book.dev.xenzify.com
+          check_public_setting IDENTITY_CLIENT_ID docmost-book
+          check_public_setting IDENTITY_ISSUER https://idc-sg.dev.xenzify.com
+          check_public_setting IDENTITY_CALLBACK_URL https://book.dev.xenzify.com/api/identity/callback
           kubectl -n docmost get secret docmost-migration-env >/dev/null
           kubectl -n docmost get secret docmost-backup-env >/dev/null
           kubectl auth can-i create jobs.batch -n docmost | grep -qx yes
@@ -168,7 +181,10 @@ jobs:
           manifest="$RUNNER_TEMP/docmost-runtime.yaml"
           sed "s|__DOCMOST_IMAGE__|${image}|g" \
             deploy/k8s/production/runtime.yaml > "$manifest"
-          ! grep -q '__DOCMOST_IMAGE__' "$manifest"
+          if grep -q '__DOCMOST_IMAGE__' "$manifest"; then
+            echo "Unresolved application image" >&2
+            exit 1
+          fi
           kubectl apply --dry-run=server -f "$manifest" >/dev/null
 
           backup_manifest="$RUNNER_TEMP/docmost-backup.yaml"
@@ -215,8 +231,8 @@ jobs:
             curl -fsS --max-time 15 http://127.0.0.1:3000/api/health >/dev/null
 
           for attempt in 1 2 3 4 5 6; do
-            if curl -fsS --connect-timeout 5 --max-time 20 \
-              https://book.superchat.help/api/health >/dev/null; then
+            if status=$(curl -fsS --connect-timeout 5 --max-time 20 -o /dev/null -w '%{http_code}' \
+              https://book.dev.xenzify.com/api/health) && [ "$status" = 200 ]; then
               break
             fi
             if [ "$attempt" -eq 6 ]; then

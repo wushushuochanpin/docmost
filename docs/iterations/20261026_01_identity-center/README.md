@@ -2,7 +2,7 @@
 file: docs/iterations/20261026_01_identity-center/README.md
 description: 认证中心接入的README记录。
 created_at: 2026-10-26 16:06:07 Asia/Shanghai
-updated_at: 2026-10-26 16:06:07 Asia/Shanghai
+updated_at: 2026-12-13 12:50:39 Asia/Shanghai
 timezone: Asia/Shanghai
 source_of_truth: 用户已接受建议、当前源码、认证中心接入指南与核实的协议源码
 applies_to:
@@ -26,4 +26,4 @@ disclaimer: 本文仅供参考并可能更新，以当前代码、实际配置�
 
 用户批准的是渐进接入、验证后绑定、仅邀请准入；不等于生产 client 已登记或已完成真实扫码。当前代码与验收证据优先于设计预期。
 
-依据：[统一认证中心接入指南（2026-10-26）](https://book.superchat.help/s/general/p/sdk-sso-f8dQ5HTIdR)。实际中心client登记与真实提供方验收不由本地测试替代。
+依据：[统一认证中心接入指南（2026-10-26）](https://book.dev.xenzify.com/s/general/p/sdk-sso-f8dQ5HTIdR)。实际中心client登记与真实提供方验收不由本地测试替代。
