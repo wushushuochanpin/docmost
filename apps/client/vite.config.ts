@@ -49,6 +49,37 @@ const prosemirrorPackageNames = prosemirrorPackageEntries.map(
   ([, packageName]) => packageName,
 );
 
+// @docmost/editor-ext ships CJS submodules that require @tiptap/react (CJS
+// entry), while client node views import @tiptap/react (ESM entry). Two
+// copies create two ReactNodeViewContext instances, so NodeViewContent never
+// receives the contentDOM ref and existing code blocks render an empty <pre>.
+// Pin both import and require to the same ESM entry.
+const tiptapReactAliases = [
+  {
+    find: /^@tiptap\/react$/,
+    replacement: path.resolve(
+      envPath,
+      "node_modules",
+      "@tiptap",
+      "react",
+      "dist",
+      "index.js",
+    ),
+  },
+  {
+    find: /^@tiptap\/react\/menus$/,
+    replacement: path.resolve(
+      envPath,
+      "node_modules",
+      "@tiptap",
+      "react",
+      "dist",
+      "menus",
+      "index.js",
+    ),
+  },
+];
+
 export default defineConfig(({ mode }) => {
   const {
     APP_URL,
@@ -154,7 +185,11 @@ export default defineConfig(({ mode }) => {
       },
     },
     resolve: {
-      alias: [...prosemirrorAliases, { find: "@", replacement: "/src" }],
+      alias: [
+        ...tiptapReactAliases,
+        ...prosemirrorAliases,
+        { find: "@", replacement: "/src" },
+      ],
       dedupe: prosemirrorPackageNames,
     },
     server: {
