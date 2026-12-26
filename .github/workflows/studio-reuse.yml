@@ -1,0 +1,258 @@
+name: Studio reuse policy
+on:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+permissions:
+  contents: read
+jobs:
+  studio-reuse:
+    name: studio-reuse
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: false
+      - name: Validate ownership against the merge base
+        shell: bash
+        run: |
+          node --input-type=module <<'STUDIO_CHECK'
+          import {execFileSync} from 'node:child_process'
+          import {readFileSync} from 'node:fs'
+          import {createHash} from 'node:crypto'
+          const DISPOSITIONS = new Set(["reuse", "retire", "readonly", "replace"]);
+          const LOCKED = new Set(["readonly", "retire"]);
+          
+          function isObject(value) {
+            return value !== null && typeof value === "object" && !Array.isArray(value);
+          }
+          
+          function isNonEmptyString(value) {
+            return typeof value === "string" && value.trim().length > 0;
+          }
+          
+          export function checkOwnership(actions) {
+            const codes = new Set();
+            try {
+              if (!Array.isArray(actions) || actions.length === 0) {
+                return ["REUSE-001"];
+              }
+              const authoritiesByKey = new Map();
+              for (const action of actions) {
+                if (!isObject(action)) {
+                  codes.add("REUSE-001");
+                  codes.add("REUSE-003");
+                  continue;
+                }
+                const { key, existing, dispositions, writers, newEntry, reason, before, after } = action;
+                if (!isNonEmptyString(key)) {
+                  codes.add("REUSE-001");
+                }
+                const existingList = Array.isArray(existing) ? existing : null;
+                if (!existingList || existingList.some((entry) => !isNonEmptyString(entry))) {
+                  codes.add("REUSE-001");
+                }
+                const dispositionMap = isObject(dispositions) ? dispositions : null;
+                if (!dispositionMap) {
+                  codes.add("REUSE-001");
+                } else {
+                  for (const value of Object.values(dispositionMap)) {
+                    if (!DISPOSITIONS.has(value)) {
+                      codes.add("REUSE-001");
+                    }
+                  }
+                  if (existingList) {
+                    for (const entry of existingList) {
+                      if (isNonEmptyString(entry) && !Object.prototype.hasOwnProperty.call(dispositionMap, entry)) {
+                        codes.add("REUSE-001");
+                      }
+                    }
+                  }
+                }
+                let keyAuthority = null;
+                if (isNonEmptyString(key) && authoritiesByKey.has(key)) {
+                  keyAuthority = authoritiesByKey.get(key);
+                }
+                if (!Array.isArray(writers)) {
+                  codes.add("REUSE-002");
+                } else {
+                  for (const writer of writers) {
+                    if (!isObject(writer) || !isNonEmptyString(writer.entry) || !isNonEmptyString(writer.authority)) {
+                      codes.add("REUSE-002");
+                      continue;
+                    }
+                    if (isNonEmptyString(key)) {
+                      if (keyAuthority === null) {
+                        keyAuthority = writer.authority;
+                      } else if (keyAuthority !== writer.authority) {
+                        codes.add("REUSE-002");
+                      }
+                    }
+                    if (dispositionMap && LOCKED.has(dispositionMap[writer.entry])) {
+                      codes.add("REUSE-002");
+                    }
+                  }
+                }
+                if (isNonEmptyString(key) && keyAuthority !== null) {
+                  authoritiesByKey.set(key, keyAuthority);
+                }
+                if (!isNonEmptyString(before) || !isNonEmptyString(after)) {
+                  codes.add("REUSE-003");
+                }
+                if (newEntry === true && !isNonEmptyString(reason)) {
+                  codes.add("REUSE-003");
+                }
+              }
+            } catch {
+              codes.add("REUSE-001");
+            }
+            return Array.from(codes).sort();
+          }
+          
+          export const policyVersion = 'reuse/1'
+          export const manifest = '.studio/reuse.json'
+          export const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex')
+          const text = s => typeof s==='string' && !!s.trim() && s===s.trim() && !/[\x00-\x1f]/.test(s)
+          const path = s => text(s) && s.length<=512 && !s.startsWith('/') && !s.includes('\\') && !s.split('/').some(p=>['','.','..'].includes(p))
+          const tests = /(^|\/)(tests?|__tests__|fixtures|spec|examples?)\/|[._-](test|spec)\./i
+          const code = /\.(?:[cm]?[jt]sx?|html?|php|vue|svelte|go|rs|py|rb|java|kt|kts|swift|c[sp]?p?|cs|dart|scala|m|mm|sql|sh|prisma)$/i
+          const writable = /<form\b|onSubmit\b|handleSubmit\b|\.((?:post|put|patch|delete)|create|insert|upsert|update|mutate|save|destroy)(?:Many|One)?\s*\(|\b(?:POST|PUT|PATCH|DELETE|INSERT INTO|UPDATE \w+ SET)\b|@(Post|Put|Patch|Delete)Mapping|def do_(?:POST|DELETE|PATCH|PUT)|\b(?:onSave|handleSave|saveChanges)\b/i
+          const surface = /(?:editor|controller|adminpage|settingspage|accessconsole|rolemanager|permissionpage|managementpage|userdetail)\.[a-z]+$/i
+          
+          export function assessChange(file,lines) {
+            if (!path(file)) return 'invalid'
+            if (file===manifest) return 'manifest'
+            if (tests.test(file)) return 'test'
+            if (/(\.(mdx?|rst|txt|png|jpe?g|webp|gif|svg|ico|pdf|css|scss|less|woff2?)$|^LICENSE$)/i.test(file)) return 'content'
+            if (surface.test(file) || writable.test(lines)) return 'ownership'
+            if (code.test(file)) return 'code'
+            if (/\.(json|ya?ml|toml|ini|lock|xml|csv|mod|sum|env|properties|po|strings|plist|conf|config|proto|graphql)$/i.test(file)||/(^|\/)(\.[\w-]+|Dockerfile|Makefile|Gemfile|Podfile|Procfile|CMakeLists\.txt)$/.test(file)) return 'configuration'
+            return 'unknown'
+          }
+          
+          const list=x=>Array.isArray(x)?x:[]
+          export function checkRecord(record, {baseline=null,files=[],proof,required=[]}={}) {
+            const errors=new Set()
+            const actions=list(record?.actions)
+            const one='REUSE-001', two='REUSE-002', three='REUSE-003'
+            if(record?.version!==1||!text(record?.domain)||!actions.length||actions.length>250) return [one]
+            if(baseline && baseline.domain!==record.domain) errors.add(one)
+            const keyed=new Map(), covered=new Set()
+            for(const a of actions){
+              if(!text(a?.key)||keyed.has(a.key)||!list(a.paths).length||!a.paths.every(path)||
+                !Array.isArray(a.existing)||!a.existing.every(text)||!a.dispositions||Array.isArray(a.dispositions)||typeof a.dispositions!=='object'||
+                typeof a.newEntry!=='boolean'){errors.add(one); continue}
+              keyed.set(a.key,a)
+              if(!a.existing.length&&!text(a.reason)) errors.add(one)
+              for (const entry of a.existing) if(!Object.hasOwn(a.dispositions,entry)||!['reuse','retire','readonly','replace'].includes(a.dispositions[entry]))errors.add(one)
+              if(!Array.isArray(a.writers)||a.writers.some(w=>!text(w?.authority)||!text(w.entry))) { errors.add(two);continue }
+              if(new Set(a.writers.map(w=>w.authority)).size>1) errors.add(two)
+              for(const w of a.writers) if(['readonly','retire'].includes(a.dispositions[w.entry])) errors.add(two)
+              if(!text(a.before)||!text(a.after)||a.before===a.after||a.newEntry&&!text(a.reason)||
+                !list(a.proof).length||!a.proof.every(p=>path(p)&&tests.test(p)&&(!proof||proof(p)))) errors.add(three)
+              for(const f of a.paths) covered.add(f)
+            }
+            if(!errors.size) for(const code of checkOwnership(actions))errors.add(code)
+            for(const old of list(baseline?.actions)) {
+              const next=keyed.get(old.key)
+              if(!next||[...old.existing,...old.writers.map(w=>w.entry)].some(e=>!next.existing.includes(e))) errors.add(one)
+            }
+            if(files.some(f=>!covered.has(f)))errors.add(one)
+            for(const entry of required)if(!actions.some(a=>list(a?.existing).includes(entry))) errors.add(one)
+            return [...errors]
+          }
+          
+          const oid=/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/
+          function reader(root) {
+            return (...args)=>execFileSync('/usr/bin/git',['--no-pager','--literal-pathspecs',...args],
+              {cwd:root,encoding:'utf8',maxBuffer:32*1024*1024,timeout:30000,stdio:['ignore','pipe','pipe']})
+          }
+          function load(git,rev) {
+            if(!rev) return null
+            const entry=git('ls-tree',rev,'--',manifest)
+            if(!entry) return null
+            if(!/^10064[04] blob /.test(entry)) throw Error('REUSE_INVALID_MANIFEST')
+            const raw=git('show',rev+':'+manifest)
+            if(raw.length>512000)throw Error('REUSE_INVALID_MANIFEST')
+            return JSON.parse(raw)
+          }
+          
+          export function evaluate({root=process.cwd(),base,head,stage='staged',project}={}) {
+            const git=reader(root)
+            if(stage!=='ci'||!oid.test(base)||!oid.test(head)||!project?.trim()) throw Error('REUSE_INPUT')
+            const diff=['diff','--no-ext-diff','--no-textconv','--no-renames','--no-color','--ignore-submodules=none']
+            const range=base?[base,head]:['--cached']
+            const listed=git(...diff,'--name-only','-z',...range,'--').split('\0').filter(Boolean)
+            const prior=load(git,base)
+            const current=load(git,head)
+            const issues=new Set()
+            const classes={}
+            const relevant=[]
+            const protectedFiles=[manifest,'.studio/engine-lock.json','.studio/ci.json','.github/workflows/studio-reuse.yml']
+            if(prior&&!current)issues.add('REUSE-001')
+            if(listed.some(f=>protectedFiles.includes(f)&&!git('ls-tree',head,'--',f)))issues.add('REUSE_PROTECTED_INPUT')
+            const mapped=new Set([prior,current].flatMap(r=>(r?.actions||[]).flatMap(a=>a.paths)))
+            let needsInventory=false
+            const changes=listed.filter(f=>!['content','test'].includes(assessChange(f,'')))
+            const deltas=new Map()
+            for(let off=0;off<changes.length;off+=60){
+              const group=changes.slice(off,off+60)
+              const output=git(...diff,'--unified=0',...range,'--',...group)
+              const chunks=output.split(/^diff --git /m).slice(1)
+              if(chunks.length!==group.length)throw Error('REUSE_UNREADABLE_DIFF')
+              for(const [index,data] of chunks.entries()) {
+                const file=group[index]
+                const lines=data.split('\n').filter(l=>/^[+-]/.test(l)&&!/^(---|\+\+\+)/.test(l)).join('\n')
+                deltas.set(file,{lines,added:/^new file mode /m.test(data),binary:/^Binary files /m.test(data)})
+              }
+            }
+            for(const f of listed) {
+              const {lines='',binary=false,added=false}=deltas.get(f)||{}
+              const kind=assessChange(f,lines)
+              classes[kind]=(classes[kind]||0)+1
+              if(kind==='invalid')issues.add('REUSE_INVALID_FILE')
+              if(kind==='manifest'||f==='.github/workflows/studio-reuse.yml')continue
+              if(kind==='ownership'||kind==='unknown'||binary||mapped.has(f)) {
+                relevant.push(f)
+                if(added||binary)needsInventory=true
+              }
+          
+            }
+            if(relevant.length||listed.includes(manifest)) {
+              const proof=p=>/^100(?:644|755) blob /.test(git('ls-tree',head,'--',p))&&git('cat-file','-s',head+':'+p).trim()!=='0'
+              for(const issue of checkRecord(current,{baseline:prior,files:relevant,proof}))issues.add(issue)
+              if(needsInventory&&relevant.some(f=>deltas.get(f)?.added&&!current?.actions?.some(a=>a.paths.includes(f)&&a.newEntry)))issues.add('REUSE-003')
+              for(const action of current?.actions??[]) {
+                for(const w of action.writers||[]) {
+                  if(!w.path)continue
+                  if(!action.paths.includes(w.path))issues.add('REUSE-002')
+                }
+                for(const file of action.paths||[]) {
+                  const change=deltas.get(file)
+                  if(!change||!relevant.includes(file))continue
+                  const addedLines=change.lines.split('\n').filter(l=>l.startsWith('+')).join('\n')
+                  if(assessChange(file,addedLines)==='ownership'&&
+                    /(?:onSave\b|\.post\s*\(|method:\s*['"](?:POST|PATCH|DELETE|PUT))/i.test(addedLines)&&
+                    !action.writers?.some(w=>w.path===file))issues.add('REUSE-002')
+                }
+              }
+            }
+            const errors=[...issues]
+            return {status:errors.length?'blocked':'pass',stage,project,revision:head,
+              policy:policyVersion,digest:hash([base,head,listed,current]),evidence:hash([classes,relevant,errors]),
+              expiresAt:Date.now()+3600000,files:listed.length,classes,affected:relevant,errors}
+          }
+          
+          const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'))
+          const head=process.env.GITHUB_SHA
+          const prior=event.pull_request?.base?.sha||event.merge_group?.base_sha||event.before
+          const base=prior&&!/^0+$/.test(prior)?prior:reader(process.cwd())('rev-parse','HEAD^').trim()
+          const result=evaluate({stage:'ci',base,head,project:process.env.GITHUB_REPOSITORY})
+          console.log(JSON.stringify({...result,affected:result.affected.length}))
+          if(result.status!=='pass'){console.error('Check .studio/reuse.json for old entry points (001), write authority (002) and regression evidence (003).');process.exitCode=1}
+          STUDIO_CHECK
